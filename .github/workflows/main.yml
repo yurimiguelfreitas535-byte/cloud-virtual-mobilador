@@ -1,4 +1,5 @@
-name: Gerar APK Android
+
+name: Cloud Virtual Mobilador - Gerar APK
 
 on:
   workflow_dispatch:
@@ -19,14 +20,14 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Extrair projeto
+      - name: Extrair projeto Android
         run: |
           mkdir -p projeto
           unzip -o *.zip -d projeto
           test -f projeto/settings.gradle.kts
           test -f projeto/app/build.gradle.kts
 
-      - name: Criar desktop virtual
+      - name: Criar Cloud Virtual Mobilador
         run: |
           mkdir -p projeto/app/src/main/java/com/yuri/cloudvirtualmobilador
 
@@ -38,202 +39,199 @@ jobs:
           import android.content.*
           import android.graphics.Color
           import android.graphics.Typeface
-          import android.graphics.drawable.GradientDrawable
           import android.view.*
           import android.widget.*
           import android.net.Uri
+          import android.graphics.drawable.GradientDrawable
 
           class MainActivity : Activity() {
+
               private lateinit var desktop: LinearLayout
-              private lateinit var clock: TextView
-              private var pcName = "Meu PC"
+              private lateinit var root: LinearLayout
+              private var pcName = "Cloud PC"
               private var wallpaper = 0
               private val folders = mutableListOf<String>()
               private val trash = mutableListOf<String>()
+              private val windows = mutableListOf<String>()
 
-              private val colors = intArrayOf(
-                  Color.rgb(20, 65, 120),
-                  Color.rgb(20, 110, 110),
-                  Color.rgb(65, 45, 110),
-                  Color.rgb(35, 35, 45)
+              private val wallpapers = intArrayOf(
+                  Color.rgb(15, 65, 125),
+                  Color.rgb(15, 105, 105),
+                  Color.rgb(65, 35, 115),
+                  Color.rgb(25, 25, 35),
+                  Color.rgb(90, 45, 30)
               )
+
+              private fun dp(v: Int) =
+                  (v * resources.displayMetrics.density).toInt()
 
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
+                  pcName = getPreferences(0).getString("pc", "Cloud PC")!!
+                  wallpaper = getPreferences(0).getInt("wall", 0)
                   showDesktop()
               }
 
-              private fun dp(v: Int): Int =
-                  (v * resources.displayMetrics.density).toInt()
+              private fun saveSettings() {
+                  getPreferences(0).edit()
+                      .putString("pc", pcName)
+                      .putInt("wall", wallpaper)
+                      .apply()
+              }
 
-              private fun button(text: String, action: () -> Unit): Button {
+              private fun makeButton(
+                  label: String,
+                  action: () -> Unit
+              ): Button {
                   return Button(this).apply {
-                      this.text = text
-                      textSize = 14f
+                      text = label
+                      textSize = 13f
                       setOnClickListener { action() }
                   }
               }
 
               private fun showDesktop() {
-                  val root = LinearLayout(this).apply {
+                  root = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
-                      setBackgroundColor(colors[wallpaper])
+                      setBackgroundColor(wallpapers[wallpaper])
                   }
 
                   desktop = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
-                      setPadding(dp(12), dp(12), dp(12), dp(12))
+                      setPadding(dp(14), dp(12), dp(14), dp(12))
                       layoutParams = LinearLayout.LayoutParams(
                           -1, 0, 1f
                       )
                   }
 
-                  val title = TextView(this).apply {
-                      text = pcName
-                      textSize = 22f
-                      setTextColor(Color.WHITE)
+                  val header = TextView(this).apply {
+                      text = "🖥️  $pcName"
+                      textSize = 23f
                       typeface = Typeface.DEFAULT_BOLD
-                      setPadding(0, dp(8), 0, dp(15))
+                      setTextColor(Color.WHITE)
+                      setPadding(0, dp(10), 0, dp(18))
                   }
-                  desktop.addView(title)
+                  desktop.addView(header)
 
                   val search = EditText(this).apply {
-                      hint = "Pesquisar no computador"
+                      hint = "Pesquisar aplicativos e arquivos..."
                       textSize = 14f
-                      setSingleLine()
+                      singleLine = true
                   }
                   desktop.addView(search)
 
-                  addDesktopIcon("🖥️  Este Computador") {
-                      AlertDialog.Builder(this)
-                          .setTitle(pcName)
-                          .setMessage("Bem-vindo ao seu computador virtual!")
-                          .setPositiveButton("OK", null).show()
+                  search.setOnEditorActionListener { v, _, _ ->
+                      searchItems(v.text.toString())
+                      true
                   }
 
-                  addDesktopIcon("📁  Arquivos") {
-                      showFiles()
-                  }
+                  addIcon("📁", "Arquivos") { fileExplorer() }
+                  addIcon("🗑️", "Lixeira") { showTrash() }
+                  addIcon("⚙️", "Configurações") { settings() }
+                  addIcon("📦", "Instalar APK") { chooseApk() }
+                  addIcon("🌐", "Navegador") { openBrowser() }
+                  addIcon("🖥️", "Este computador") { aboutPC() }
 
-                  addDesktopIcon("📦  Instalar APK") {
-                      chooseApk()
-                  }
-
-                  addDesktopIcon("🗑️  Lixeira") {
-                      showTrash()
-                  }
-
-                  for (folder in folders) {
-                      addDesktopIcon("📂  $folder") {
-                          AlertDialog.Builder(this)
-                              .setTitle(folder)
-                              .setMessage("Pasta do computador")
-                              .setPositiveButton("OK", null)
-                              .setNegativeButton("Excluir") { _, _ ->
-                                  folders.remove(folder)
-                                  trash.add(folder)
-                                  showDesktop()
-                              }.show()
+                  folders.forEach { folder ->
+                      addIcon("📂", folder) {
+                          openFolder(folder)
                       }
                   }
 
-                  val bar = LinearLayout(this).apply {
+                  val bottom = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
                       gravity = Gravity.CENTER_VERTICAL
                       setPadding(dp(5), dp(4), dp(5), dp(4))
-                      setBackgroundColor(Color.rgb(25, 35, 55))
+                      setBackgroundColor(Color.rgb(20, 25, 40))
                   }
 
-                  bar.addView(button("⊞") { showStartMenu() })
-                  val spacer = Space(this)
-                  bar.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
+                  bottom.addView(makeButton("⊞ Iniciar") {
+                      startMenu()
+                  })
 
-                  clock = TextView(this).apply {
+                  bottom.addView(makeButton("🔍") {
+                      search.requestFocus()
+                  })
+
+                  bottom.addView(makeButton("📁") {
+                      fileExplorer()
+                  })
+
+                  val space = Space(this)
+                  bottom.addView(
+                      space,
+                      LinearLayout.LayoutParams(0, 1, 1f)
+                  )
+
+                  val clock = TextView(this).apply {
                       setTextColor(Color.WHITE)
-                      textSize = 13f
+                      textSize = 14f
                       setPadding(dp(8), dp(8), dp(8), dp(8))
+                      text = java.text.SimpleDateFormat(
+                          "HH:mm",
+                          java.util.Locale.getDefault()
+                      ).format(java.util.Date())
                   }
-                  bar.addView(clock)
+                  bottom.addView(clock)
 
                   root.addView(desktop)
-                  root.addView(bar)
+                  root.addView(bottom)
                   setContentView(root)
-
-                  updateClock()
-                  Handler(Looper.getMainLooper()).postDelayed(
-                      { updateClock() }, 1000
-                  )
               }
 
-              private fun updateClock() {
-                  if (!::clock.isInitialized) return
-                  val format = java.text.SimpleDateFormat(
-                      "HH:mm", java.util.Locale.getDefault()
-                  )
-                  clock.text = format.format(java.util.Date())
-                  clock.postDelayed({ updateClock() }, 60000)
-              }
-
-              private fun addDesktopIcon(label: String, action: () -> Unit) {
+              private fun addIcon(
+                  emoji: String,
+                  name: String,
+                  action: () -> Unit
+              ) {
                   val item = TextView(this).apply {
-                      text = label
+                      text = "$emoji   $name"
                       textSize = 17f
                       setTextColor(Color.WHITE)
                       setPadding(dp(8), dp(12), dp(8), dp(12))
                       setOnClickListener { action() }
                   }
 
-                  item.setOnTouchListener(object : View.OnTouchListener {
-                      var downX = 0f
-                      var downY = 0f
-                      var moved = false
-
-                      override fun onTouch(
-                          v: View, event: android.view.MotionEvent
-                      ): Boolean {
-                          when (event.action) {
-                              MotionEvent.ACTION_DOWN -> {
-                                  downX = event.rawX
-                                  downY = event.rawY
-                                  moved = false
-                                  return true
+                  item.setOnLongClickListener {
+                      val choices = arrayOf("Abrir", "Excluir da área de trabalho")
+                      AlertDialog.Builder(this)
+                          .setTitle(name)
+                          .setItems(choices) { _, which ->
+                              if (which == 0) action()
+                              else if (folders.contains(name)) {
+                                  folders.remove(name)
+                                  trash.add(name)
+                                  showDesktop()
                               }
-                              MotionEvent.ACTION_MOVE -> {
-                                  if (kotlin.math.abs(event.rawY - downY) > dp(8)) {
-                                      moved = true
-                                      v.translationY += event.rawY - downY
-                                      downY = event.rawY
-                                  }
-                                  return true
-                              }
-                              MotionEvent.ACTION_UP -> {
-                                  if (!moved) v.performClick()
-                                  return true
-                              }
-                          }
-                          return true
-                      }
-                  })
+                          }.show()
+                      true
+                  }
 
                   desktop.addView(item)
               }
 
-              private fun showStartMenu() {
+              private fun startMenu() {
                   val options = arrayOf(
-                      "Criar pasta",
-                      "Configurações",
-                      "Arquivos",
-                      "Desligar"
+                      "📁 Arquivos",
+                      "⚙️ Configurações",
+                      "📦 Instalar APK",
+                      "🌐 Navegador",
+                      "➕ Criar pasta",
+                      "🗑️ Lixeira",
+                      "ℹ️ Sobre o PC"
                   )
 
                   AlertDialog.Builder(this)
                       .setTitle("Iniciar")
                       .setItems(options) { _, which ->
                           when (which) {
-                              0 -> createFolder()
+                              0 -> fileExplorer()
                               1 -> settings()
-                              2 -> showFiles()
-                              3 -> finish()
+                              2 -> chooseApk()
+                              3 -> openBrowser()
+                              4 -> createFolder()
+                              5 -> showTrash()
+                              6 -> aboutPC()
                           }
                       }.show()
               }
@@ -243,7 +241,7 @@ jobs:
                   input.hint = "Nome da pasta"
 
                   AlertDialog.Builder(this)
-                      .setTitle("Nova pasta")
+                      .setTitle("Criar pasta")
                       .setView(input)
                       .setPositiveButton("Criar") { _, _ ->
                           val name = input.text.toString().trim()
@@ -256,26 +254,57 @@ jobs:
                       .show()
               }
 
-              private fun showFiles() {
-                  val items = folders.toTypedArray()
+              private fun fileExplorer() {
+                  val options = arrayOf(
+                      "Criar nova pasta",
+                      "Ver pastas",
+                      "Abrir Downloads",
+                      "Instalar APK"
+                  )
+
                   AlertDialog.Builder(this)
-                      .setTitle("Arquivos e pastas")
-                      .setItems(items) { _, index ->
-                          val name = items[index]
-                          AlertDialog.Builder(this)
-                              .setMessage(name)
-                              .setPositiveButton("Excluir") { _, _ ->
-                                  folders.remove(name)
-                                  trash.add(name)
-                                  showDesktop()
-                              }
-                              .setNegativeButton("Fechar", null)
-                              .show()
-                      }
-                      .setPositiveButton("Criar pasta") { _, _ ->
-                          createFolder()
+                      .setTitle("Explorador de arquivos")
+                      .setItems(options) { _, which ->
+                          when (which) {
+                              0 -> createFolder()
+                              1 -> listFolders()
+                              2 -> openDownloads()
+                              3 -> chooseApk()
+                          }
                       }
                       .setNegativeButton("Fechar", null)
+                      .show()
+              }
+
+              private fun listFolders() {
+                  if (folders.isEmpty()) {
+                      AlertDialog.Builder(this)
+                          .setMessage("Nenhuma pasta criada.")
+                          .setPositiveButton("OK", null)
+                          .show()
+                      return
+                  }
+
+                  val items = folders.toTypedArray()
+                  AlertDialog.Builder(this)
+                      .setTitle("Pastas")
+                      .setItems(items) { _, index ->
+                          openFolder(items[index])
+                      }
+                      .setNegativeButton("Fechar", null)
+                      .show()
+              }
+
+              private fun openFolder(name: String) {
+                  AlertDialog.Builder(this)
+                      .setTitle("📂 $name")
+                      .setMessage("Pasta do Cloud Virtual Mobilador")
+                      .setPositiveButton("OK", null)
+                      .setNeutralButton("Excluir") { _, _ ->
+                          folders.remove(name)
+                          trash.add(name)
+                          showDesktop()
+                      }
                       .show()
               }
 
@@ -284,7 +313,8 @@ jobs:
                       AlertDialog.Builder(this)
                           .setTitle("Lixeira")
                           .setMessage("A lixeira está vazia.")
-                          .setPositiveButton("OK", null).show()
+                          .setPositiveButton("OK", null)
+                          .show()
                       return
                   }
 
@@ -293,13 +323,14 @@ jobs:
                       .setTitle("Lixeira")
                       .setItems(items) { _, index ->
                           AlertDialog.Builder(this)
-                              .setMessage("Restaurar ${items[index]}?")
-                              .setPositiveButton("Restaurar") { _, _ ->
-                                  folders.add(items[index])
+                              .setTitle(items[index])
+                              .setItems(
+                                  arrayOf("Restaurar", "Excluir permanentemente")
+                              ) { _, choice ->
+                                  if (choice == 0) folders.add(items[index])
                                   trash.remove(items[index])
                                   showDesktop()
                               }
-                              .setNegativeButton("Cancelar", null)
                               .show()
                       }
                       .setNeutralButton("Esvaziar") { _, _ ->
@@ -311,9 +342,10 @@ jobs:
 
               private fun settings() {
                   val options = arrayOf(
-                      "Mudar nome do PC",
-                      "Mudar papel de parede",
-                      "Informações do computador"
+                      "Nome do computador",
+                      "Papel de parede",
+                      "Personalizar aparência",
+                      "Sobre o aplicativo"
                   )
 
                   AlertDialog.Builder(this)
@@ -322,12 +354,11 @@ jobs:
                           when (which) {
                               0 -> changeName()
                               1 -> changeWallpaper()
-                              2 -> AlertDialog.Builder(this)
-                                  .setTitle("Sobre este PC")
-                                  .setMessage("Cloud Virtual Mobilador\n$pcName")
-                                  .setPositiveButton("OK", null).show()
+                              2 -> appearance()
+                              3 -> aboutPC()
                           }
-                      }.show()
+                      }
+                      .show()
               }
 
               private fun changeName() {
@@ -335,10 +366,11 @@ jobs:
                   input.setText(pcName)
 
                   AlertDialog.Builder(this)
-                      .setTitle("Nome do computador")
+                      .setTitle("Nome do PC")
                       .setView(input)
                       .setPositiveButton("Salvar") { _, _ ->
-                          pcName = input.text.toString().ifBlank { "Meu PC" }
+                          pcName = input.text.toString().ifBlank { "Cloud PC" }
+                          saveSettings()
                           showDesktop()
                       }
                       .setNegativeButton("Cancelar", null)
@@ -350,15 +382,89 @@ jobs:
                       "Azul",
                       "Verde",
                       "Roxo",
-                      "Escuro"
+                      "Escuro",
+                      "Laranja"
                   )
 
                   AlertDialog.Builder(this)
                       .setTitle("Papel de parede")
                       .setItems(names) { _, which ->
                           wallpaper = which
+                          saveSettings()
                           showDesktop()
-                      }.show()
+                      }
+                      .show()
+              }
+
+              private fun appearance() {
+                  AlertDialog.Builder(this)
+                      .setTitle("Aparência")
+                      .setMessage(
+                          "Cloud Virtual Mobilador\n" +
+                          "Personalize o nome e o papel de parede nas configurações."
+                      )
+                      .setPositiveButton("OK", null)
+                      .show()
+              }
+
+              private fun aboutPC() {
+                  AlertDialog.Builder(this)
+                      .setTitle("Cloud Virtual Mobilador")
+                      .setMessage(
+                          "Computador: $pcName\n" +
+                          "Sistema: Android\n" +
+                          "Ambiente: Cloud Virtual Mobilador"
+                      )
+                      .setPositiveButton("OK", null)
+                      .show()
+              }
+
+              private fun searchItems(query: String) {
+                  val result = folders.filter {
+                      it.contains(query, ignoreCase = true)
+                  }
+
+                  AlertDialog.Builder(this)
+                      .setTitle("Pesquisa")
+                      .setMessage(
+                          if (result.isEmpty()) "Nenhum resultado encontrado."
+                          else result.joinToString("\n")
+                      )
+                      .setPositiveButton("OK", null)
+                      .show()
+              }
+
+              private fun openBrowser() {
+                  try {
+                      startActivity(
+                          Intent(
+                              Intent.ACTION_VIEW,
+                              Uri.parse("https://www.google.com")
+                          )
+                      )
+                  } catch (_: Exception) {
+                      Toast.makeText(
+                          this,
+                          "Navegador não encontrado.",
+                          Toast.LENGTH_SHORT
+                      ).show()
+                  }
+              }
+
+              private fun openDownloads() {
+                  try {
+                      val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                          addCategory(Intent.CATEGORY_OPENABLE)
+                          type = "*/*"
+                      }
+                      startActivity(intent)
+                  } catch (_: Exception) {
+                      Toast.makeText(
+                          this,
+                          "Não foi possível abrir arquivos.",
+                          Toast.LENGTH_SHORT
+                      ).show()
+                  }
               }
 
               private fun chooseApk() {
@@ -377,24 +483,24 @@ jobs:
                   super.onActivityResult(requestCode, resultCode, data)
 
                   if (requestCode == 100 && resultCode == RESULT_OK) {
-                      val uri: Uri? = data?.data
-                      if (uri != null) {
-                          try {
-                              val install = Intent(Intent.ACTION_VIEW).apply {
-                                  setDataAndType(
-                                      uri,
-                                      "application/vnd.android.package-archive"
-                                  )
-                                  addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                              }
-                              startActivity(install)
-                          } catch (e: Exception) {
-                              Toast.makeText(
-                                  this,
-                                  "Não foi possível abrir o instalador.",
-                                  Toast.LENGTH_LONG
-                              ).show()
-                          }
+                      val uri = data?.data ?: return
+
+                      val install = Intent(Intent.ACTION_VIEW).apply {
+                          setDataAndType(
+                              uri,
+                              "application/vnd.android.package-archive"
+                          )
+                          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                      }
+
+                      try {
+                          startActivity(install)
+                      } catch (_: Exception) {
+                          Toast.makeText(
+                              this,
+                              "Não foi possível abrir o instalador.",
+                              Toast.LENGTH_LONG
+                          ).show()
                       }
                   }
               }
@@ -404,18 +510,22 @@ jobs:
       - name: Preparar capa e ícone
         run: |
           mkdir -p projeto/app/src/main/res/drawable-nodpi
+
           if [ -f capa.png ]; then
             cp capa.png projeto/app/src/main/res/drawable-nodpi/capa.png
           fi
+
           python3 -m pip install --quiet pillow
+
           python3 - <<'PY'
           from pathlib import Path
           from PIL import Image, ImageOps
 
           if not Path("capa.png").exists():
-              raise SystemExit("O arquivo capa.png não foi encontrado.")
+              raise SystemExit("capa.png não encontrada")
 
           img = Image.open("capa.png").convert("RGBA")
+
           sizes = {
               "mipmap-mdpi": 48,
               "mipmap-hdpi": 72,
@@ -425,12 +535,12 @@ jobs:
           }
 
           for folder, size in sizes.items():
-              out = Path("projeto/app/src/main/res") / folder
-              out.mkdir(parents=True, exist_ok=True)
-              ImageOps.fit(img, (size, size)).save(out / "ic_launcher.png")
+              path = Path("projeto/app/src/main/res") / folder
+              path.mkdir(parents=True, exist_ok=True)
+              ImageOps.fit(img, (size, size)).save(path / "ic_launcher.png")
           PY
 
-      - name: Configurar ícone no Android
+      - name: Configurar ícone
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -438,12 +548,15 @@ jobs:
 
           p = Path("projeto/app/src/main/AndroidManifest.xml")
           ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+
           tree = ET.parse(p)
           root = tree.getroot()
           ns = "{http://schemas.android.com/apk/res/android}"
+
           app = root.find("application")
           app.set(ns + "icon", "@mipmap/ic_launcher")
           app.set(ns + "roundIcon", "@mipmap/ic_launcher")
+
           ET.indent(tree, space="    ")
           tree.write(p, encoding="utf-8", xml_declaration=True)
           PY
@@ -457,8 +570,10 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+
           p = Path("projeto/app/build.gradle.kts")
           s = p.read_text()
+
           if "compileOptions" not in s:
               s = s.replace(
                   "    buildFeatures {",
@@ -471,6 +586,7 @@ jobs:
                   }
                   buildFeatures {"""
               )
+
           p.write_text(s)
           PY
 
