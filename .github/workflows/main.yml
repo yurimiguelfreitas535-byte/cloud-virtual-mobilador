@@ -1,4 +1,3 @@
-
 name: Gerar APK Android
 
 on:
@@ -9,7 +8,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Baixar projeto
         uses: actions/checkout@v4
@@ -20,20 +18,43 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Encontrar e extrair ZIP
+      - name: Extrair projeto
         run: |
-          mkdir projeto
+          mkdir -p projeto
           unzip -o *.zip -d projeto
-          find projeto -name settings.gradle.kts
+          test -f projeto/settings.gradle.kts
+          test -f projeto/app/build.gradle.kts
+
+      - name: Configurar Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Ajustar Java e Kotlin
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("projeto/app/build.gradle.kts")
+          s = p.read_text()
+          insert = """    compileOptions {
+              sourceCompatibility = JavaVersion.VERSION_17
+              targetCompatibility = JavaVersion.VERSION_17
+          }
+          kotlinOptions {
+              jvmTarget = "17"
+          }
+          """
+          if "compileOptions" not in s:
+              s = s.replace("    buildFeatures {", insert + "    buildFeatures {")
+          p.write_text(s)
+          PY
 
       - name: Compilar APK
-        run: |
-          PROJECT_DIR=$(dirname "$(find projeto -name settings.gradle.kts | head -n 1)")
-          echo "Projeto encontrado em: $PROJECT_DIR"
-          gradle -p "$PROJECT_DIR" assembleDebug
+        run: gradle -p projeto assembleDebug
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
           name: Cloud-Virtual-Mobilador-APK
-          path: projeto/**/app/build/outputs/apk/debug/*.apk
+          path: projeto/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
