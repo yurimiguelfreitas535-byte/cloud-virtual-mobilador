@@ -7,12 +7,15 @@ on:
     branches:
       - main
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Baixar repositório
+      - name: Baixar projeto
         uses: actions/checkout@v4
 
       - name: Configurar Java
@@ -24,10 +27,11 @@ jobs:
       - name: Extrair projeto Android
         run: |
           mkdir -p projeto
+
           ZIP=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
 
           if [ -z "$ZIP" ]; then
-            echo "Arquivo ZIP do projeto não encontrado"
+            echo "Projeto ZIP não encontrado"
             exit 1
           fi
 
@@ -36,7 +40,7 @@ jobs:
           SETTINGS=$(find projeto \( -name settings.gradle.kts -o -name settings.gradle \) | head -n 1)
 
           if [ -z "$SETTINGS" ]; then
-            echo "settings.gradle não encontrado"
+            echo "Configuração Gradle não encontrada"
             exit 1
           fi
 
@@ -54,13 +58,75 @@ jobs:
 
           sed -i 's/singleLine = true/setSingleLine(true)/g' "$FILE"
 
-      - name: Preparar capa
+      - name: Instalar minha capa
         run: |
-          mkdir -p "$PROJECT_DIR/app/src/main/res/drawable-nodpi"
+          RES="$PROJECT_DIR/app/src/main/res"
 
-          if [ -f capa.png ]; then
-            cp capa.png "$PROJECT_DIR/app/src/main/res/drawable-nodpi/capa.png"
+          mkdir -p "$RES/drawable-nodpi"
+          mkdir -p "$RES/drawable"
+          mkdir -p "$RES/values"
+
+          if [ ! -f capa.png ]; then
+            echo "Sua capa capa.png não foi encontrada"
+            exit 1
           fi
+
+          cp capa.png "$RES/drawable-nodpi/capa.png"
+
+          cat > "$RES/drawable/cloud_splash.xml" <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+              <item android:drawable="#101522"/>
+              <item>
+                  <bitmap
+                      android:src="@drawable/capa"
+                      android:gravity="center"
+                      android:filter="true"/>
+              </item>
+          </layer-list>
+          EOF
+
+          cat > "$RES/values/styles.xml" <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="CloudSplashTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+                  <item name="android:windowBackground">@drawable/cloud_splash</item>
+                  <item name="android:windowActionModeOverlay">true</item>
+                  <item name="android:windowNoTitle">true</item>
+                  <item name="android:colorAccent">#3985FF</item>
+              </style>
+          </resources>
+          EOF
+
+      - name: Aplicar tela de inicialização
+        run: |
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+
+          project = os.environ["PROJECT_DIR"]
+          manifest = os.path.join(
+              project, "app/src/main/AndroidManifest.xml"
+          )
+
+          android = "{http://schemas.android.com/apk/res/android}"
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+
+          tree = ET.parse(manifest)
+          root = tree.getroot()
+
+          application = root.find("application")
+          if application is None:
+              raise Exception("Tag application não encontrada")
+
+          application.set(android + "theme", "@style/CloudSplashTheme")
+
+          for activity in application.iter():
+              if activity.tag.endswith("activity"):
+                  activity.set(android + "theme", "@style/CloudSplashTheme")
+
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
+          PY
 
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -76,12 +142,15 @@ jobs:
                   targetCompatibility = '1.8'
               }
 
-              tasks.configureEach {
-                  if (name.toLowerCase().contains("kotlin")) {
-                      try {
-                          kotlinOptions.jvmTarget = "1.8"
-                      } catch (Exception ignored) {
-                      }
+              plugins.withId("org.jetbrains.kotlin.android") {
+                  tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+                      kotlinOptions.jvmTarget = "1.8"
+                  }
+              }
+
+              plugins.withId("kotlin-android") {
+                  tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+                      kotlinOptions.jvmTarget = "1.8"
                   }
               }
           }
@@ -89,11 +158,18 @@ jobs:
 
       - name: Compilar APK
         run: |
-          gradle -I "$RUNNER_TEMP/compatibilidade.gradle" -p "$PROJECT_DIR" assembleDebug
+          gradle -I "$RUNNER_TEMP/compatibilidade.gradle" \
+            -p "$PROJECT_DIR" assembleDebug
 
-      - name: Salvar APK
-        uses: actions/upload-artifact@v4
+      - name: Publicar somente o APK para download
+        uses: softprops/action-gh-release@v2
         with:
-          name: Cloud-Virtual-Mobilador
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          tag_name: cloud-mobilador-${{ github.run_number }}
+          name: Cloud Virtual Mobilador
+          body: |
+            Cloud Virtual Mobilador para Android.
+            Baixe o arquivo APK e instale no seu celular.
+          files: |
+            ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          make_latest: true
+          fail_on_unmatched_files: true
