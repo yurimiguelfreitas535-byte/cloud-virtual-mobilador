@@ -1,3 +1,4 @@
+
 name: Cloud Virtual Mobilador APK
 
 on:
@@ -17,7 +18,7 @@ jobs:
       - name: Baixar projeto
         uses: actions/checkout@v4
 
-      - name: Configurar Java
+      - name: Configurar Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -45,6 +46,26 @@ jobs:
           PROJECT_DIR=$(dirname "$SETTINGS")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
+      - name: Corrigir compatibilidade Java e Kotlin
+        run: |
+          FILE="$PROJECT_DIR/app/build.gradle.kts"
+
+          if [ ! -f "$FILE" ]; then
+            echo "app/build.gradle.kts não encontrado"
+            exit 1
+          fi
+
+          cat >> "$FILE" <<'EOF'
+
+          // Compatibilidade Java e Kotlin em JVM 17
+          android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          }
+          EOF
+
       - name: Corrigir código Kotlin
         run: |
           FILE=$(find "$PROJECT_DIR/app/src/main" -name MainActivity.kt | head -n 1)
@@ -62,7 +83,7 @@ jobs:
           mkdir -p "$RES/drawable-nodpi"
 
           if [ ! -f capa.png ]; then
-            echo "Sua capa capa.png não foi encontrada"
+            echo "Capa capa.png não encontrada"
             exit 1
           fi
 
@@ -77,15 +98,18 @@ jobs:
         run: |
           gradle -p "$PROJECT_DIR" assembleDebug
 
-      - name: Publicar APK para download
+      - name: Preparar APK
+        run: |
+          cp "$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk" Cloud-Virtual-Mobilador.apk
+
+      - name: Publicar APK
         uses: softprops/action-gh-release@v2
         with:
           tag_name: cloud-mobilador-${{ github.run_number }}
           name: Cloud Virtual Mobilador
           body: |
             Cloud Virtual Mobilador para Android.
-            Baixe o APK para instalar no celular.
-          files: |
-            ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+            Baixe o APK para instalar.
+          files: Cloud-Virtual-Mobilador.apk
           make_latest: true
           fail_on_unmatched_files: true
