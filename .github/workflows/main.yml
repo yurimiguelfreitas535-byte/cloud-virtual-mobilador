@@ -1,3 +1,4 @@
+
 name: Cloud Virtual Mobilador APK
 
 on:
@@ -24,13 +25,16 @@ jobs:
         run: |
           mkdir -p projeto
           ZIP=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
+
           if [ -z "$ZIP" ]; then
             echo "Arquivo ZIP do projeto não encontrado"
             exit 1
           fi
+
           unzip -o "$ZIP" -d projeto
 
-          SETTINGS=$(find projeto -name settings.gradle.kts -o -name settings.gradle | head -n 1)
+          SETTINGS=$(find projeto \( -name settings.gradle.kts -o -name settings.gradle \) | head -n 1)
+
           if [ -z "$SETTINGS" ]; then
             echo "settings.gradle não encontrado"
             exit 1
@@ -42,6 +46,7 @@ jobs:
       - name: Corrigir código Kotlin
         run: |
           FILE=$(find "$PROJECT_DIR/app/src/main" -name MainActivity.kt | head -n 1)
+
           if [ -z "$FILE" ]; then
             echo "MainActivity.kt não encontrado"
             exit 1
@@ -52,6 +57,7 @@ jobs:
       - name: Preparar capa
         run: |
           mkdir -p "$PROJECT_DIR/app/src/main/res/drawable-nodpi"
+
           if [ -f capa.png ]; then
             cp capa.png "$PROJECT_DIR/app/src/main/res/drawable-nodpi/capa.png"
           fi
@@ -61,8 +67,29 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Corrigir compatibilidade Java e Kotlin
+        run: |
+          cat > "$RUNNER_TEMP/compatibilidade.gradle" <<'EOF'
+          allprojects {
+              tasks.withType(JavaCompile).configureEach {
+                  sourceCompatibility = '1.8'
+                  targetCompatibility = '1.8'
+              }
+
+              tasks.configureEach {
+                  if (name.toLowerCase().contains("kotlin")) {
+                      try {
+                          kotlinOptions.jvmTarget = "1.8"
+                      } catch (Exception ignored) {
+                      }
+                  }
+              }
+          }
+          EOF
+
       - name: Compilar APK
-        run: gradle -p "$PROJECT_DIR" assembleDebug
+        run: |
+          gradle -I "$RUNNER_TEMP/compatibilidade.gradle" -p "$PROJECT_DIR" assembleDebug
 
       - name: Salvar APK
         uses: actions/upload-artifact@v4
