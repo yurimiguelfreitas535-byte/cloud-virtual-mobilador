@@ -26,17 +26,40 @@ jobs:
           test -f projeto/settings.gradle.kts
           test -f projeto/app/build.gradle.kts
 
-      - name: Adicionar capa e tela de abertura
+      - name: Adicionar capa, tela de abertura e ícone
         run: |
           mkdir -p projeto/app/src/main/res/drawable-nodpi
           cp capa.png projeto/app/src/main/res/drawable-nodpi/capa.png
+          python3 -m pip install --quiet pillow
 
           python3 - <<'PY'
           from pathlib import Path
           import re
           import xml.etree.ElementTree as ET
+          from PIL import Image, ImageOps
 
           ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+
+          # Criar os ícones em todos os tamanhos do Android.
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+
+          original = Image.open("capa.png").convert("RGBA")
+
+          for folder, size in sizes.items():
+              out = Path("projeto/app/src/main/res") / folder
+              out.mkdir(parents=True, exist_ok=True)
+              icon = ImageOps.fit(
+                  original,
+                  (size, size),
+                  method=Image.Resampling.LANCZOS
+              )
+              icon.save(out / "ic_launcher.png")
 
           app = Path("projeto/app")
           gradle = (app / "build.gradle.kts").read_text()
@@ -52,6 +75,13 @@ jobs:
           root = tree.getroot()
           ns = "{http://schemas.android.com/apk/res/android}"
           app_node = root.find("application")
+
+          if app_node is None:
+              raise SystemExit("Tag application não encontrada")
+
+          # Definir a capa como ícone do aplicativo.
+          app_node.set(ns + "icon", "@mipmap/ic_launcher")
+          app_node.set(ns + "roundIcon", "@mipmap/ic_launcher")
 
           launcher = None
 
