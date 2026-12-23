@@ -20,21 +20,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Extrair projeto
+      - name: Encontrar e extrair ZIP
         run: |
           mkdir projeto
           unzip -o *.zip -d projeto
-
-      - name: Configurar Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+          find projeto -name settings.gradle.kts
 
       - name: Compilar APK
-        run: gradle -p projeto/Cloud_Virtual_Mobilador_Projeto_Android assembleDebug
+        run: |
+          PROJECT_DIR=$(dirname "$(find projeto -name settings.gradle.kts | head -n 1)")
+          echo "Projeto encontrado em: $PROJECT_DIR"
+          gradle -p "$PROJECT_DIR" assembleDebug
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
           name: Cloud-Virtual-Mobilador-APK
-          path: projeto/Cloud_Virtual_Mobilador_Projeto_Android/app/build/outputs/apk/debug/*.apk
+          path: projeto/**/app/build/outputs/apk/debug/*.apk
